@@ -20,6 +20,28 @@ function nextId(): string {
   return `draw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
+function nearestCandleTime(candles: Candle[], time: number): number | null {
+  if (candles.length === 0) {
+    return null
+  }
+  let low = 0
+  let high = candles.length - 1
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (candles[mid].time < time) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  const next = candles[low]
+  const previous = candles[low - 1]
+  if (!previous || !next) {
+    return next?.time ?? previous?.time ?? null
+  }
+  return Math.abs(previous.time - time) <= Math.abs(next.time - time) ? previous.time : next.time
+}
+
 function countBars(candles: Candle[], start: number, end: number): number {
   const min = Math.min(start, end)
   const max = Math.max(start, end)
@@ -124,7 +146,9 @@ export function useChartDrawings({
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [drawingsByPair, setDrawingsByPair] = useState<Record<string, Drawing[]>>({})
+  const [selectedCandlesByPair, setSelectedCandlesByPair] = useState<Record<string, Record<number, 1 | 2>>>({})
   const [orderBox, setOrderBox] = useState<PositionDrawing | null>(null)
+  const selectedCandleFlags = selectedCandlesByPair[pairId] ?? {}
 
   const drawings = drawingsByPair[pairId] ?? []
   const drawingsRef = useRef(drawings)
@@ -162,12 +186,33 @@ export function useChartDrawings({
     setSelectedId(null)
   }
 
+  const clearSelectedCandles = () => {
+    setSelectedCandlesByPair((current) => ({ ...current, [pairId]: {} }))
+  }
+
+  const toggleSelectedCandle = (time: number, flag: 1 | 2) => {
+    setSelectedCandlesByPair((current) => {
+      const flags = { ...(current[pairId] ?? {}) }
+      if (flags[time] !== undefined) {
+        delete flags[time]
+      } else {
+        flags[time] = flag
+      }
+      return { ...current, [pairId]: flags }
+    })
+  }
+
+  const replaceSelectedCandles = (flags: Record<number, 1 | 2>) => {
+    setSelectedCandlesByPair((current) => ({ ...current, [pairId]: flags }))
+  }
+
   const clearDrawings = () => {
     setPairDrawings(() => [])
     setSelectedId(null)
     setHoveredId(null)
     setDraftPoints([])
     setHoverPoint(null)
+    clearSelectedCandles()
   }
 
   const updateSelectedFib = (settings: FibSettings) => {
@@ -201,6 +246,8 @@ export function useChartDrawings({
     const activeTool = tool
     const showPreview =
       activeTool !== null &&
+      activeTool !== 'candleSelect' &&
+      activeTool !== 'candleSelect2' &&
       (draftPoints.length > 0 || (TOOL_POINTS[activeTool] === 1 && hoverPoint !== null))
     const previewPoints = draftPoints
     const barCount =
@@ -395,6 +442,18 @@ export function useChartDrawings({
       }
       element.style.cursor = toolRef.current ? 'crosshair' : ''
 
+      const candleFlag = toolRef.current === 'candleSelect' ? 1 : toolRef.current === 'candleSelect2' ? 2 : null
+      if (candleFlag && pressPoint?.point) {
+        const moved = Math.hypot(local.x - pressPoint.x, local.y - pressPoint.y) > 4
+        if (!moved) {
+          const time = nearestCandleTime(candlesRef.current, pressPoint.point.time)
+          if (time !== null) {
+            toggleSelectedCandle(time, candleFlag)
+          }
+        }
+        return
+      }
+
       if (toolRef.current && pressPoint?.point) {
         const moved = Math.hypot(local.x - pressPoint.x, local.y - pressPoint.y) > 4
         if (!moved) {
@@ -539,6 +598,9 @@ export function useChartDrawings({
     updateSelectedStyle,
     deleteSelected,
     clearDrawings,
+    selectedCandleFlags,
+    clearSelectedCandles,
+    replaceSelectedCandles,
     orderBox,
     closeOrderBox: () => setOrderBox(null),
   }

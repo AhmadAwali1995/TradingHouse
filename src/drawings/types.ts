@@ -9,6 +9,8 @@ export type DrawingTool =
   | 'longPosition'
   | 'shortPosition'
   | 'measure'
+  | 'candleSelect'
+  | 'candleSelect2'
 
 export type ChartPoint = {
   time: number
@@ -131,6 +133,8 @@ export const TOOL_POINTS: Record<DrawingTool, number> = {
   longPosition: 1,
   shortPosition: 1,
   measure: 2,
+  candleSelect: 1,
+  candleSelect2: 1,
 }
 
 export const DRAWING_COLOR = '#2962ff'

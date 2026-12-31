@@ -42,6 +42,7 @@ import {
 import type { IndicatorId, IndicatorVisibility } from './indicatorCatalog'
 import { subscribeLiveCandles } from './klineSocket'
 import { DrawingPrimitive } from './drawings/DrawingPrimitive'
+import { FlagMarksPrimitive } from './drawings/flagMarks'
 import { DrawingToolbar } from './drawings/DrawingToolbar'
 import { DrawingStyleBar } from './drawings/DrawingStyleBar'
 import { FibSettingsPanel } from './drawings/FibSettingsPanel'
@@ -279,6 +280,84 @@ function endOfDay(value: string): number {
   return Math.floor(new Date(year, month - 1, day, 23, 59, 59).getTime() / 1000)
 }
 
+function isOneMonthRange(range: CandleRange): boolean {
+  const start = new Date(range.from * 1000)
+  const end = new Date(range.to * 1000)
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate())
+  const expectedEnd = new Date(startDay)
+  expectedEnd.setMonth(expectedEnd.getMonth() + 1)
+  expectedEnd.setDate(expectedEnd.getDate() - 1)
+  return endDay.getTime() === expectedEnd.getTime()
+}
+
+function exportCandlesJson(
+  symbol: string,
+  timeframe: TimeframeId,
+  range: CandleRange,
+  candles: Candle[],
+  selectedFlags: Readonly<Record<number, 1 | 2>>,
+) {
+  const from = dateInputValue(new Date(range.from * 1000))
+  const to = dateInputValue(new Date(range.to * 1000))
+  const payload = {
+    symbol,
+    timeframe,
+    from,
+    to,
+    candles: candles.map((candle) => ({
+      time: candle.time,
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close,
+      ...(candle.volume !== undefined ? { volume: candle.volume } : {}),
+      flag: selectedFlags[candle.time] ?? 0,
+    })),
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${symbol}-${timeframe}-${from}-${to}.json`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function flagsFromImport(text: string, candles: Candle[]): Record<number, 1 | 2> {
+  const parsed = JSON.parse(text) as unknown
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { candles?: unknown }).candles)
+      ? (parsed as { candles: unknown[] }).candles
+      : null
+  if (!rows) {
+    throw new Error('JSON must contain a candles list')
+  }
+
+  const times = new Set(candles.map((candle) => candle.time))
+  const flags: Record<number, 1 | 2> = {}
+  let flagged = 0
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') {
+      continue
+    }
+    const item = row as { time?: unknown; flag?: unknown }
+    const time = typeof item.time === 'number' ? (item.time > 1e12 ? Math.floor(item.time / 1000) : item.time) : null
+    const flag = item.flag === 1 || item.flag === 2 ? item.flag : null
+    if (flag) {
+      flagged += 1
+    }
+    if (time !== null && flag && times.has(time)) {
+      flags[time] = flag
+    }
+  }
+  if (flagged > 0 && Object.keys(flags).length === 0) {
+    throw new Error('No flagged candles in this file match the chart')
+  }
+  return flags
+}
+
 function ChartRangePicker({
   candles,
   range,
@@ -388,6 +467,8 @@ export function CandleChart({
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const flagMarksRef = useRef<FlagMarksPrimitive | null>(null)
+  const importInputRef = useRef<HTMLInputElement>(null)
   const ma1Ref = useRef<ISeriesApi<'Line'> | null>(null)
   const ma2Ref = useRef<ISeriesApi<'Line'> | null>(null)
   const dcUpperRef = useRef<ISeriesApi<'Line'> | null>(null)
@@ -444,6 +525,9 @@ export function CandleChart({
     updateSelectedStyle,
     deleteSelected,
     clearDrawings,
+    selectedCandleFlags,
+    clearSelectedCandles,
+    replaceSelectedCandles,
     orderBox,
     closeOrderBox,
   } = useChartDrawings({
@@ -455,6 +539,17 @@ export function CandleChart({
     primitiveRef: drawingPrimitiveRef,
     strategyDrawings,
   })
+
+  const clearSelectedCandlesRef = useRef(clearSelectedCandles)
+  clearSelectedCandlesRef.current = clearSelectedCandles
+
+  useEffect(() => {
+    clearSelectedCandlesRef.current()
+  }, [timeframe])
+
+  useEffect(() => {
+    flagMarksRef.current?.setMarks(selectedCandleFlags, loadedCandles)
+  }, [loadedCandles, selectedCandleFlags])
 
   const shiftRange = (direction: -1 | 1) => {
     const chart = chartRef.current
@@ -499,6 +594,19 @@ export function CandleChart({
     requestAnimationFrame(() => {
       series.priceScale().applyOptions({ autoScale: true })
     })
+  }
+
+  const jumpToEdge = (edge: 'oldest' | 'newest') => {
+    const chart = chartRef.current
+    const range = chart?.timeScale().getVisibleLogicalRange()
+    const count = loadedCandles.length
+    if (!chart || !range || count === 0) {
+      return
+    }
+    const width = range.to - range.from
+    chart.timeScale().setVisibleLogicalRange(
+      edge === 'oldest' ? { from: -1, to: width - 1 } : { from: count - width, to: count },
+    )
   }
 
   useEffect(() => {
@@ -551,6 +659,9 @@ export function CandleChart({
       priceLineVisible: true,
       priceLineStyle: LineStyle.Dotted,
     })
+    const flagMarks = new FlagMarksPrimitive()
+    series.attachPrimitive(flagMarks)
+    flagMarksRef.current = flagMarks
     const countdown = new LastPriceCountdownPrimitive(timeframe)
     series.attachPrimitive(countdown)
     const dcFill = new DonchianFillPrimitive()
@@ -611,6 +722,7 @@ export function CandleChart({
     return () => {
       setChartReady(false)
       seriesRef.current = null
+      flagMarksRef.current = null
       ma1Ref.current = null
       ma2Ref.current = null
       dcUpperRef.current = null
@@ -1047,6 +1159,54 @@ export function CandleChart({
             />
           ) : null}
         </div>
+        <button
+          type="button"
+          className="candle-chart__timeframe"
+          disabled={!chartRange || !isOneMonthRange(chartRange) || loading || loadedCandles.length === 0}
+          title={
+            chartRange && isOneMonthRange(chartRange)
+              ? 'Export chart candles as JSON'
+              : 'Select a one-month date range to export'
+          }
+          onClick={() => {
+            if (!chartRange || !isOneMonthRange(chartRange) || loadedCandles.length === 0) {
+              return
+            }
+            exportCandlesJson(pair.symbol, timeframe, chartRange, loadedCandles, selectedCandleFlags)
+          }}
+        >
+          Export JSON
+        </button>
+        <button
+          type="button"
+          className="candle-chart__timeframe"
+          disabled={loading || loadedCandles.length === 0}
+          title="Import flagged candles from JSON"
+          onClick={() => importInputRef.current?.click()}
+        >
+          Import JSON
+        </button>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) {
+              return
+            }
+            void file.text().then((text) => {
+              try {
+                replaceSelectedCandles(flagsFromImport(text, loadedCandles))
+                setError(null)
+              } catch (reason) {
+                setError(reason instanceof Error ? reason.message : 'Failed to import JSON')
+              }
+            })
+          }}
+        />
         <div className="candle-chart__timeframes" role="tablist" aria-label="Timeframes">
           {TIMEFRAMES.map((item) => {
             const unavailable = dataMode === 'test' && !isTestTimeframe(item.id)
@@ -1211,11 +1371,29 @@ export function CandleChart({
           <button type="button" className="candle-chart__control" onClick={() => zoomRange(0.8)}>
             +
           </button>
+          <button
+            type="button"
+            className="candle-chart__control"
+            onClick={() => jumpToEdge('oldest')}
+            aria-label="Oldest candle"
+            title="Oldest candle"
+          >
+            «
+          </button>
           <button type="button" className="candle-chart__control" onClick={() => shiftRange(-1)}>
             &lt;
           </button>
           <button type="button" className="candle-chart__control" onClick={() => shiftRange(1)}>
             &gt;
+          </button>
+          <button
+            type="button"
+            className="candle-chart__control"
+            onClick={() => jumpToEdge('newest')}
+            aria-label="Newest candle"
+            title="Newest candle"
+          >
+            »
           </button>
           <button
             type="button"

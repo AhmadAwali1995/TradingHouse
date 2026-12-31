@@ -77,6 +77,19 @@ function ToolIcon({ id }: { id: DrawingTool }) {
     )
   }
 
+  if (id === 'candleSelect' || id === 'candleSelect2') {
+    return (
+      <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+        <line x1="11" y1="5" x2="11" y2="23" stroke="currentColor" strokeWidth="1.4" />
+        <rect x="8" y="9" width="6" height="9" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="19.5" cy="9.5" r="4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        <text x="19.5" y="11.2" textAnchor="middle" fill="currentColor" fontSize="6.5" fontFamily="system-ui, sans-serif">
+          {id === 'candleSelect' ? '1' : '2'}
+        </text>
+      </svg>
+    )
+  }
+
   if (id === 'longPosition' || id === 'shortPosition') {
     const up = id === 'longPosition'
     return (
@@ -310,6 +323,26 @@ export function DrawingToolbar({
           onClick={() => selectTool('measure')}
         >
           <ToolIcon id="measure" />
+        </button>
+        <button
+          type="button"
+          className={tool === 'candleSelect' ? 'drawing-toolbar__button is-active' : 'drawing-toolbar__button'}
+          aria-label="Flag 1"
+          title="Flag 1"
+          aria-pressed={tool === 'candleSelect'}
+          onClick={() => selectTool('candleSelect')}
+        >
+          <ToolIcon id="candleSelect" />
+        </button>
+        <button
+          type="button"
+          className={tool === 'candleSelect2' ? 'drawing-toolbar__button is-active' : 'drawing-toolbar__button'}
+          aria-label="Flag 2"
+          title="Flag 2"
+          aria-pressed={tool === 'candleSelect2'}
+          onClick={() => selectTool('candleSelect2')}
+        >
+          <ToolIcon id="candleSelect2" />
         </button>
       </div>
 
