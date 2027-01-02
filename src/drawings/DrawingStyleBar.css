@@ -18,10 +18,13 @@
   height: 26px;
   border: 1px solid #2a2e39;
   border-radius: 4px;
-  background: #131722;
   color: #d1d4dc;
   font: inherit;
   font-size: 12px;
+}
+
+.drawing-style button {
+  background: #131722;
 }
 
 .drawing-style button {

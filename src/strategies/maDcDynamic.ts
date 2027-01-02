@@ -38,7 +38,7 @@ export function buildMaDcDynamicOrders(
     let endTime = candles[candles.length - 1]?.time ?? candle.time
     let signalExit = false
     let signalPrice: number | undefined
-    let exitKind: 'trail' | 'basis' | 'target' | undefined
+    let exitKind: 'trail' | 'basis' | 'target' | 'stop' | undefined
     let touchedUpper = false
     let peak = -Infinity
     let trail: number | null = null
@@ -47,7 +47,28 @@ export function buildMaDcDynamicOrders(
     for (let later = index + 1; later < candles.length; later += 1) {
       const bar = candles[later]
       const previousBar = candles[later - 1]
-      if (bar.high >= target) {
+      const hitTarget = bar.high >= target
+      const hitStop = bar.low <= stop
+      if (bar.open <= stop) {
+        endTime = bar.time
+        signalExit = true
+        signalPrice = bar.open
+        exitKind = 'stop'
+        break
+      }
+      if (hitTarget && hitStop) {
+        const stopFirst = Math.abs(bar.open - stop) <= Math.abs(bar.open - target)
+        endTime = bar.time
+        if (stopFirst) {
+          signalExit = true
+          signalPrice = stop
+          exitKind = 'stop'
+        } else {
+          exitKind = 'target'
+        }
+        break
+      }
+      if (hitTarget) {
         endTime = bar.time
         exitKind = 'target'
         break
@@ -57,6 +78,13 @@ export function buildMaDcDynamicOrders(
         signalExit = true
         signalPrice = trail
         exitKind = 'trail'
+        break
+      }
+      if (hitStop) {
+        endTime = bar.time
+        signalExit = true
+        signalPrice = stop
+        exitKind = 'stop'
         break
       }
       const basis = dcByTime.get(bar.time)?.basis

@@ -54,6 +54,7 @@
 }
 
 .backtest__dialog.is-expanded {
+  width: min(860px, calc(100vw - 32px));
   height: calc(100vh - 32px);
   overflow: hidden;
 }
@@ -162,14 +163,18 @@
   width: 100%;
   height: 32px;
   color-scheme: dark;
-  padding: 0 8px;
   border: 1px solid #2a2e39;
   border-radius: 4px;
-  background: #1e222d;
   color: #d1d4dc;
   font: inherit;
   font-size: 12px;
 }
+
+.backtest__fields input {
+  padding: 0 8px;
+  background: #1e222d;
+}
+
 
 .backtest__error {
   flex-shrink: 0;
@@ -237,7 +242,7 @@
   height: 32px;
   padding: 0 10px;
   line-height: 32px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -249,9 +254,9 @@
   font-weight: 600;
 }
 
-.backtest__trades td:last-child,
-.backtest__trades th:last-child {
-  text-align: right;
+.backtest__trades td:nth-child(n + 4),
+.backtest__trades th:nth-child(n + 4) {
+  text-align: end;
 }
 
 .backtest__trades tbody tr + tr td {

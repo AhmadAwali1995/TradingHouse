@@ -331,13 +331,21 @@
 .candle-chart__ma-row select,
 .candle-chart__ma-row input[type='number'] {
   width: 100%;
-  padding: 6px 8px;
   border: 1px solid #2a2e39;
   border-radius: 4px;
-  background: #1e222d;
   color: #d1d4dc;
   font: inherit;
   font-size: 12px;
+}
+
+.candle-chart__ma-row select,
+.candle-chart__settings-grid select {
+  padding-block: 6px;
+}
+
+.candle-chart__ma-row input[type='number'] {
+  padding: 6px 8px;
+  background: #1e222d;
 }
 
 .candle-chart__ma-row input[type='color'] {
@@ -401,13 +409,16 @@
 .candle-chart__settings-grid input,
 .candle-chart__settings-grid select {
   width: 100%;
-  padding: 6px 8px;
   border: 1px solid #2a2e39;
   border-radius: 4px;
-  background: #1e222d;
   color: #d1d4dc;
   font: inherit;
   font-size: 12px;
+}
+
+.candle-chart__settings-grid input {
+  padding: 6px 8px;
+  background: #1e222d;
 }
 
 .candle-chart__settings-check input {

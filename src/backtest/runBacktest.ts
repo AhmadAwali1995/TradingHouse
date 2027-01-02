@@ -34,6 +34,40 @@ export type BacktestResult = {
   trades: BacktestTrade[]
 }
 
+function compoundProfits(trades: BacktestTrade[], stakes: number[], amount: number) {
+  const order = trades
+    .map((trade, index) => ({ trade, stake: stakes[index] ?? amount, index }))
+    .sort((left, right) => left.trade.time - right.trade.time || left.index - right.index)
+
+  let balance = amount
+  let cursor = 0
+  while (cursor < order.length) {
+    const start = order[cursor].trade.time
+    let end = cursor + 1
+    while (end < order.length && order[end].trade.time === start) {
+      end += 1
+    }
+    const entryBalance = balance
+    for (let index = cursor; index < end; index += 1) {
+      const item = order[index]
+      if (item.trade.result === 'open' || item.stake <= 0) {
+        continue
+      }
+      const move = item.trade.profit / item.stake
+      const portion = amount > 0 ? item.stake / amount : 1
+      item.trade.profit = entryBalance * portion * move
+    }
+    const closed = order
+      .slice(cursor, end)
+      .filter((item) => item.trade.result !== 'open')
+      .sort((left, right) => (left.trade.exitTime ?? left.trade.time) - (right.trade.exitTime ?? right.trade.time))
+    for (const item of closed) {
+      balance += item.trade.profit
+    }
+    cursor = end
+  }
+}
+
 export function runSmaDcBacktest(input: {
   candles: Candle[]
   rewardRatio: SmaDcRatio
@@ -53,6 +87,7 @@ export function runSmaDcBacktest(input: {
     input.dcSettings ?? DEFAULT_DC_SETTINGS,
   )
   const trades: BacktestTrade[] = []
+  const stakes: number[] = []
 
   for (const drawing of drawings) {
     if (drawing.startTime < input.from || drawing.startTime > input.to) {
@@ -78,8 +113,10 @@ export function runSmaDcBacktest(input: {
       result = 'stop'
     }
     trades.push({ time: drawing.startTime, exitTime, side: 'long', result, profit })
+    stakes.push(input.amount)
   }
 
+  compoundProfits(trades, stakes, input.amount)
   trades.sort((left, right) => left.time - right.time)
 
   let grossProfit = 0
@@ -153,6 +190,7 @@ export function runMaDcDynamicBacktest(input: {
     input.dcSettings ?? DEFAULT_DC_SETTINGS,
   )
   const trades: BacktestTrade[] = []
+  const stakes: number[] = []
 
   for (const drawing of drawings) {
     if (drawing.startTime < input.from || drawing.startTime > input.to) {
@@ -161,7 +199,7 @@ export function runMaDcDynamicBacktest(input: {
     let profit = 0
     let result: BacktestTrade['result'] = 'open'
     let exitTime: number | null = null
-    if (drawing.exitKind === 'basis' && drawing.signalPrice !== undefined) {
+    if ((drawing.exitKind === 'basis' || drawing.exitKind === 'stop') && drawing.signalPrice !== undefined) {
       profit = accountMove(input.amount, drawing.entryPrice, drawing.signalPrice)
       result = 'stop'
       exitTime = drawing.endTime
@@ -175,8 +213,10 @@ export function runMaDcDynamicBacktest(input: {
       exitTime = drawing.endTime
     }
     trades.push({ time: drawing.startTime, exitTime, side: 'long', result, profit })
+    stakes.push(input.amount)
   }
 
+  compoundProfits(trades, stakes, input.amount)
   trades.sort((left, right) => left.time - right.time)
 
   let grossProfit = 0
@@ -257,6 +297,7 @@ export function runLuxAlgoBacktest(input: {
     entries: input.entries,
   })
   const trades: BacktestTrade[] = []
+  const stakes: number[] = []
 
   for (const drawing of drawings) {
     if (drawing.type !== 'longPosition' || drawing.startTime < input.from || drawing.startTime > input.to) {
@@ -265,25 +306,28 @@ export function runLuxAlgoBacktest(input: {
     const trigger = positionTrigger(drawing, history)
     const naturalExit = positionExitTime(drawing, history)
     const closedOnSignal = naturalExit !== null && drawing.endTime < naturalExit
+    const stake = input.amount * (drawing.portion ?? 1)
     let profit = 0
     let result: BacktestTrade['result'] = 'open'
     let exitTime = naturalExit
     if (closedOnSignal) {
       const exitCandle = history.find((candle) => candle.time === drawing.endTime)
       const exitPrice = exitCandle?.close ?? drawing.entryPrice
-      profit = accountMove(input.amount * (drawing.portion ?? 1), drawing.entryPrice, exitPrice)
+      profit = accountMove(stake, drawing.entryPrice, exitPrice)
       result = 'signal'
       exitTime = drawing.endTime
     } else if (trigger === 'target') {
-      profit = accountMove(input.amount * (drawing.portion ?? 1), drawing.entryPrice, drawing.targetPrice)
+      profit = accountMove(stake, drawing.entryPrice, drawing.targetPrice)
       result = 'target'
     } else if (trigger === 'stop') {
-      profit = accountMove(input.amount * (drawing.portion ?? 1), drawing.entryPrice, drawing.stopPrice)
+      profit = accountMove(stake, drawing.entryPrice, drawing.stopPrice)
       result = 'stop'
     }
     trades.push({ time: drawing.startTime, exitTime, side: 'long', result, profit })
+    stakes.push(stake)
   }
 
+  compoundProfits(trades, stakes, input.amount)
   trades.sort((left, right) => left.time - right.time)
 
   let grossProfit = 0

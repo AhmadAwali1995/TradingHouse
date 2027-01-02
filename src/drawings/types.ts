@@ -92,7 +92,7 @@ export type PositionDrawing = DrawingBase & {
   portion?: number
   signalExit?: boolean
   signalPrice?: number
-  exitKind?: 'trail' | 'basis' | 'target'
+  exitKind?: 'trail' | 'basis' | 'target' | 'stop'
   trailPrice?: number
   trailFrom?: number
   mark?: string

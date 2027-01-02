@@ -157,7 +157,7 @@ function realizedExit(
   const closedOnSignal =
     drawing.id.startsWith('strategy-') &&
     (drawing.signalExit === true || (naturalExit !== null && drawing.endTime < naturalExit))
-  if (closedOnSignal && drawing.exitKind === 'basis' && drawing.signalPrice !== undefined) {
+  if (closedOnSignal && (drawing.exitKind === 'basis' || drawing.exitKind === 'stop') && drawing.signalPrice !== undefined) {
     return { price: drawing.signalPrice, kind: 'stop' }
   }
   if (closedOnSignal) {

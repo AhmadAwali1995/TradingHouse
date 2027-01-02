@@ -1,7 +1,47 @@
+:root {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23868993' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+.candle-chart__ma-row select,
+.candle-chart__settings-grid select,
+.report__filters select,
+.report__side select,
+.backtest__fields select,
+.drawing-style select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-color: #1e222d;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-size: 1rem 1rem;
+  background-position: right 0.85rem center;
+  padding-inline-start: 0.9rem;
+  padding-inline-end: 2.4rem;
+}
+
+[dir='rtl'] .candle-chart__ma-row select,
+[dir='rtl'] .candle-chart__settings-grid select,
+[dir='rtl'] .report__filters select,
+[dir='rtl'] .report__side select,
+[dir='rtl'] .backtest__fields select,
+[dir='rtl'] .drawing-style select {
+  background-position: left 0.85rem center;
+}
+
+[dir='ltr'] .candle-chart__ma-row select,
+[dir='ltr'] .candle-chart__settings-grid select,
+[dir='ltr'] .report__filters select,
+[dir='ltr'] .report__side select,
+[dir='ltr'] .backtest__fields select,
+[dir='ltr'] .drawing-style select {
+  background-position: right 0.85rem center;
 }
 
 html,

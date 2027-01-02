@@ -49,7 +49,7 @@ export function OrderBoxModal({
   const riskDist = Math.abs(drawing.entryPrice - drawing.stopPrice)
   const reward = riskDist > 0 ? Math.abs(drawing.targetPrice - drawing.entryPrice) / riskDist : null
   const status = signalExit
-    ? drawing.exitKind === 'basis'
+    ? drawing.exitKind === 'basis' || drawing.exitKind === 'stop'
       ? 'Stop loss'
       : drawing.signalPrice === undefined
         ? 'Signal'

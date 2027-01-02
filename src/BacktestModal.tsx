@@ -44,6 +44,17 @@ function formatWhen(time: number): string {
   })
 }
 
+function tradeBalances(trades: BacktestResult['trades'], start: number): { before: number; after: number }[] {
+  let balance = start
+  return trades.map((trade) => {
+    const before = balance
+    if (trade.result !== 'open') {
+      balance += trade.profit
+    }
+    return { before, after: balance }
+  })
+}
+
 function moneyClass(value: number): string | undefined {
   if (value > 0) {
     return 'is-up'
@@ -348,33 +359,43 @@ export function BacktestModal({
                     <th>Date</th>
                     <th>Side</th>
                     <th>Result</th>
+                    <th>Balance before</th>
                     <th>P&amp;L</th>
+                    <th>Balance after</th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.trades.length === 0 ? (
                     <tr>
-                      <td colSpan={4}>No positions in this range.</td>
+                      <td colSpan={6}>No positions in this range.</td>
                     </tr>
                   ) : (
-                    result.trades.map((trade) => (
-                      <tr key={`${trade.time}-${trade.exitTime}-${trade.result}-${trade.profit}`}>
-                        <td>{formatWhen(trade.time)}</td>
-                        <td>Long</td>
-                        <td>
-                          {trade.result === 'target'
-                            ? 'Target'
-                            : trade.result === 'stop'
-                              ? 'Stop'
-                              : trade.result === 'signal'
-                                ? 'Signal'
-                                : 'Open'}
-                        </td>
-                        <td className={moneyClass(trade.profit)}>
-                          {trade.result === 'open' ? '—' : formatSignedMoney(trade.profit)}
-                        </td>
-                      </tr>
-                    ))
+                    (() => {
+                      const balances = tradeBalances(result.trades, result.endingBalance - result.profit)
+                      return result.trades
+                        .map((trade, index) => ({ trade, before: balances[index].before, after: balances[index].after }))
+                        .reverse()
+                        .map(({ trade, before, after }) => (
+                          <tr key={`${trade.time}-${trade.exitTime}-${trade.result}-${trade.profit}`}>
+                            <td>{formatWhen(trade.time)}</td>
+                            <td>Long</td>
+                            <td>
+                              {trade.result === 'target'
+                                ? 'Target'
+                                : trade.result === 'stop'
+                                  ? 'Stop'
+                                  : trade.result === 'signal'
+                                    ? 'Signal'
+                                    : 'Open'}
+                            </td>
+                            <td>{formatMoney(before)}</td>
+                            <td className={moneyClass(trade.profit)}>
+                              {trade.result === 'open' ? '—' : formatSignedMoney(trade.profit)}
+                            </td>
+                            <td>{formatMoney(after)}</td>
+                          </tr>
+                        ))
+                    })()
                   )}
                 </tbody>
               </table>
